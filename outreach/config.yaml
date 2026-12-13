@@ -1,0 +1,22 @@
+# ---- Edit these ----
+sender_name: "Manish Mishra"
+profile_link: "https://www.linkedin.com/in/m-mishra02"
+target_keywords: ["product manager", "product owner", "ai product", "technical product manager"]   # matched against job titles
+target_role_description: "Product Manager / Product Owner (mid-senior), ideally AI, fintech, SaaS or martech; not intern, not purely engineering or marketing roles"
+candidate_location: "India"
+
+# ---- Volume & timing ----
+funding_window_days: 60      # only companies with funding news this recent
+daily_new_leads: 10          # new companies researched per run (Hunter free tier = ~25/month!)
+daily_send_cap: 15           # max emails sent per run (initial + follow-ups)
+followup_days: [6, 6]        # days after initial -> follow-up 1; days after that -> follow-up 2
+send_delay_seconds: [90, 300]  # random pause between sends
+
+# ---- Models ----
+model_classify: "claude-haiku-5-5"
+model_draft: "claude-sonnet-5-5"
+
+# ---- Free funding-news feeds ----
+funding_feeds:
+  - "https://techcrunch.com/category/venture/feed/"
+  - "https://techcrunch.com/category/startups/feed/"
