@@ -23,7 +23,6 @@ from urllib.parse import quote
 import feedparser
 import requests
 import yaml
-from anthropic import Anthropic
 
 ROOT = Path(__file__).parent
 CFG = yaml.safe_load((ROOT / "config.yaml").read_text())
@@ -41,7 +40,6 @@ FIELDS = ["id", "created", "source", "company", "title", "job_url", "funding_hea
           "status", "stage", "last_sent", "msgid", "note"]
 # status: drafted | sent | replied | stopped | done | skipped | no_contact
 
-client = Anthropic()
 today = dt.date.today()
 
 
@@ -70,16 +68,44 @@ def suppress(addr):
 
 
 # ------------------------------------------------------------------ AI helpers
+_anthropic = None
+
+
 def ask(model, system, user, max_tokens=900):
-    r = client.messages.create(model=model, max_tokens=max_tokens, system=system,
-                               messages=[{"role": "user", "content": user}])
+    """Uses any OpenAI-compatible API if LLM_BASE_URL is set (Gemini, Groq, OpenRouter...), else Anthropic."""
+    base = ENV("LLM_BASE_URL")
+    if base:
+        model = ENV("LLM_MODEL_DRAFT" if model == CFG["model_draft"] else "LLM_MODEL_CLASSIFY") or model
+        for attempt in range(4):
+            r = requests.post(base.rstrip("/") + "/chat/completions", timeout=90,
+                              headers={"Authorization": f"Bearer {ENV('LLM_API_KEY')}"},
+                              json={"model": model, "max_tokens": max_tokens, "temperature": 0.4,
+                                    "messages": [{"role": "system", "content": system},
+                                                 {"role": "user", "content": user}]})
+            if r.status_code == 429:  # free-tier rate limit: wait and retry
+                time.sleep(20 * (attempt + 1))
+                continue
+            r.raise_for_status()
+            return r.json()["choices"][0]["message"]["content"]
+        raise RuntimeError("LLM rate-limited")
+    global _anthropic
+    if _anthropic is None:
+        from anthropic import Anthropic
+        _anthropic = Anthropic()
+    r = _anthropic.messages.create(model=model, max_tokens=max_tokens, system=system,
+                                   messages=[{"role": "user", "content": user}])
     return r.content[0].text
 
 
 def ask_json(model, system, user, max_tokens=900):
-    t = ask(model, system, user, max_tokens)
-    t = re.sub(r"^```(?:json)?|```$", "", t.strip(), flags=re.M).strip()
-    return json.loads(t)
+    for attempt in range(2):
+        t = ask(model, system, user, max_tokens)
+        m = re.search(r"\{.*\}", t, re.S)
+        try:
+            return json.loads(m.group(0))
+        except Exception:
+            continue
+    raise ValueError("model did not return valid JSON")
 
 
 def strip_html(s):
